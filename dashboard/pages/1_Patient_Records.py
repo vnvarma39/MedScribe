@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import streamlit as st
 import pandas as pd
-from components.utils import api_get, api_delete, inject_custom_css, status_badge
+from components.utils import api_get, api_delete, esc, inject_custom_css, status_badge
 
 st.set_page_config(
     page_title="Patient Records — MedScribe",
@@ -72,11 +72,11 @@ for patient in patients:
         <div class="entity-card" style="border-color:{border_color};">
             <div style="display:flex;justify-content:space-between;align-items:center;">
                 <div>
-                    <span style="font-size:1.1rem;font-weight:700;color:#f1f5f9;">👤 {name}</span>
-                    <span style="color:#64748b;font-size:0.85rem;margin-left:12px;">ID: {pid} &nbsp;|&nbsp; MRN: {mrn}</span>
+                    <span style="font-size:1.1rem;font-weight:700;color:#f1f5f9;">👤 {esc(name)}</span>
+                    <span style="color:#64748b;font-size:0.85rem;margin-left:12px;">ID: {esc(pid)} &nbsp;|&nbsp; MRN: {esc(mrn)}</span>
                 </div>
                 <div style="color:#94a3b8;font-size:0.85rem;">
-                    🚻 {gender} &nbsp;|&nbsp; 🎂 {dob} &nbsp;|&nbsp; 📄 {note_count} note{'s' if note_count != 1 else ''}
+                    🚻 {esc(gender)} &nbsp;|&nbsp; 🎂 {esc(dob)} &nbsp;|&nbsp; 📄 {esc(note_count)} note{'s' if note_count != 1 else ''}
                 </div>
             </div>
         </div>
@@ -119,11 +119,11 @@ if selected_patient_id:
                 st.markdown(f"""
                 <div class="entity-card">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                        <span style="font-weight:600;color:#e2e8f0;">📝 Note #{note_id} &nbsp; | &nbsp; 🏥 {source} &nbsp; | &nbsp; 📅 {note_date}</span>
+                        <span style="font-weight:600;color:#e2e8f0;">📝 Note #{esc(note_id)} &nbsp; | &nbsp; 🏥 {esc(source)} &nbsp; | &nbsp; 📅 {esc(note_date)}</span>
                         {status_badge(ext_status)}
                     </div>
-                    <div style="color:#94a3b8;font-size:0.8rem;margin-bottom:6px;">👨‍⚕️ {provider}</div>
-                    <div style="color:#cbd5e1;font-size:0.88rem;font-style:italic;border-left:3px solid #334155;padding-left:12px;">"{preview}"</div>
+                    <div style="color:#94a3b8;font-size:0.8rem;margin-bottom:6px;">👨‍⚕️ {esc(provider)}</div>
+                    <div style="color:#cbd5e1;font-size:0.88rem;font-style:italic;border-left:3px solid #334155;padding-left:12px;">"{esc(preview)}"</div>
                 </div>
                 """, unsafe_allow_html=True)
 
