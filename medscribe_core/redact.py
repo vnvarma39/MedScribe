@@ -161,10 +161,27 @@ def deidentify_text(text: str) -> dict[str, Any]:
     redacted = text
     counts: dict[str, int] = {}
 
+    # Capture labeled patient names first so repeat mentions anywhere in the note are scrubbed too.
+    captured_names: set[str] = set()
+    patient_name_re = re.compile(
+        r"\b(?:Patient(?:\s+Name)?|Pt\.?\s+Name|Name)\s*[:\-]\s*"
+        r"([A-Z][a-zA-Z'\-]+(?:\s+[A-Z]\.?)?(?:\s+[A-Z][a-zA-Z'\-]+){1,2})\b"
+    )
+    for m in patient_name_re.finditer(text):
+        name_val = m.group(1).strip()
+        if len(name_val) >= 4:
+            captured_names.add(name_val)
+
     for label, pattern, replacement in _PHI_PATTERNS:
         redacted, n = pattern.subn(replacement, redacted)
         if n > 0:
             counts[label] = counts.get(label, 0) + n
+
+    for name_val in sorted(captured_names, key=len, reverse=True):
+        repeat_re = re.compile(r"\b" + re.escape(name_val) + r"\b", re.IGNORECASE)
+        redacted, n = repeat_re.subn("[NAME]", redacted)
+        if n > 0:
+            counts["PATIENT_NAME"] = counts.get("PATIENT_NAME", 0) + n
 
     return {
         "redacted_text": redacted,
