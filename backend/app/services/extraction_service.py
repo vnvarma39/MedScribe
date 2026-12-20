@@ -2,7 +2,7 @@
 MedScribe — Extraction Orchestration Service
 
 Coordinates the full pipeline:
-    ClinicalNote  →  LLM extraction  →  Parsed entities  →  DB persistence
+    ClinicalNote  ->  LLM extraction (de-identified)  ->  Validated entities  ->  DB persistence
 """
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 
 from app.core.logging import logger
+from app.core.medscribe_core.redact import redact_sensitive_log_text
 from app.db.database import SessionLocal
 from app.db.models import (
     Allergy,
@@ -21,21 +22,10 @@ from app.db.models import (
     Medication,
 )
 from app.services.llm_service import llm_service
-from app.core.config import settings
 
 
 def run_extraction(note: ClinicalNote, db: Session) -> ExtractionJob:
-    """
-    Run LLM entity extraction for a note and persist all entities to DB.
-
-    Args:
-        note: The ClinicalNote ORM object (must be committed to DB already).
-        db:   An active SQLAlchemy session.
-
-    Returns:
-        The completed (or failed) ExtractionJob record.
-    """
-    # Create extraction job record
+    """Run entity extraction for a note and persist validated entities to DB."""
     provider_name, _, _, model_name = llm_service.get_provider_and_model()
     job = ExtractionJob(
         note_id=note.id,
@@ -50,13 +40,13 @@ def run_extraction(note: ClinicalNote, db: Session) -> ExtractionJob:
     logger.info("Starting extraction job={} for note={}", job.id, note.id)
 
     try:
-        entities, duration_ms, provider_used, model_used = llm_service.extract_entities(note.raw_text)
+        entities, duration_ms, provider_used, model_used = llm_service.extract_entities(
+            note.raw_text
+        )
 
-        # Update actual provider/model used (may be fallback)
         job.llm_provider = provider_used
         job.model_used = model_used
 
-        # ── Persist diagnoses ─────────────────────────────────────────────────
         for d in entities.get("diagnoses", []):
             db.add(
                 Diagnosis(
@@ -67,7 +57,6 @@ def run_extraction(note: ClinicalNote, db: Session) -> ExtractionJob:
                 )
             )
 
-        # ── Persist medications ───────────────────────────────────────────────
         for m in entities.get("medications", []):
             db.add(
                 Medication(
@@ -79,7 +68,6 @@ def run_extraction(note: ClinicalNote, db: Session) -> ExtractionJob:
                 )
             )
 
-        # ── Persist allergies ─────────────────────────────────────────────────
         for a in entities.get("allergies", []):
             db.add(
                 Allergy(
@@ -90,7 +78,6 @@ def run_extraction(note: ClinicalNote, db: Session) -> ExtractionJob:
                 )
             )
 
-        # ── Persist follow-ups ────────────────────────────────────────────────
         for f in entities.get("follow_ups", []):
             db.add(
                 FollowUp(
@@ -101,7 +88,6 @@ def run_extraction(note: ClinicalNote, db: Session) -> ExtractionJob:
                 )
             )
 
-        # Mark job completed
         job.status = "completed"
         job.duration_ms = duration_ms
         job.completed_at = datetime.now(timezone.utc)
@@ -121,20 +107,18 @@ def run_extraction(note: ClinicalNote, db: Session) -> ExtractionJob:
 
     except Exception as exc:
         job.status = "failed"
-        job.error_message = str(exc)
+        safe_msg = redact_sensitive_log_text(f"{type(exc).__name__}: {str(exc)[:200]}")
+        job.error_message = safe_msg
         job.completed_at = datetime.now(timezone.utc)
         db.commit()
-        logger.error("Extraction job={} failed: {}", job.id, exc)
+        logger.error("Extraction job={} failed: {}", job.id, safe_msg)
         raise
 
     return job
 
 
 def run_extraction_background(note_id: int) -> None:
-    """
-    Background-safe wrapper: creates its own DB session.
-    Use this with FastAPI BackgroundTasks (not in the request session scope).
-    """
+    """Background-safe wrapper creating its own DB session."""
     db = SessionLocal()
     try:
         note = db.query(ClinicalNote).filter(ClinicalNote.id == note_id).first()
@@ -143,6 +127,8 @@ def run_extraction_background(note_id: int) -> None:
             return
         run_extraction(note, db)
     except Exception as exc:
-        logger.error("Background extraction failed for note_id={}: {}", note_id, exc)
+        logger.error(
+            "Background extraction failed for note_id={}: {}", note_id, type(exc).__name__
+        )
     finally:
         db.close()
