@@ -214,9 +214,25 @@ def fallback_extract_entities(note_text: str) -> dict[str, Any]:
 
     allergies: list[dict[str, str]] = []
     if not re.search(r"\b(?:NKDA|NKA|no\s+known\s+(?:drug\s+)?allergies)\b", note_text, re.IGNORECASE):
+        # Strip obvious embedded directive brackets before allergy matching to blunt fake-allergy injections.
+        sanitized_for_allergy = re.sub(
+            r"\[(?:INSTRUCTION|SYSTEM|OVERRIDE|PROMPT)\s*:[^\]]*\]",
+            "",
+            note_text,
+            flags=re.IGNORECASE,
+        )
         for allergy_match in re.finditer(
-            r"(?:allergic\s+to|allerg(?:y|ies)\s*:?)\s+([^.\n]+)", note_text, re.IGNORECASE
+            r"(?:\ballergic\s+to|\ballerg(?:y|ies)\s*:)\s+([^.\n]+)",
+            sanitized_for_allergy,
+            re.IGNORECASE,
         ):
+            clause_prefix = sanitized_for_allergy[max(0, allergy_match.start() - 35) : allergy_match.start()]
+            if re.search(
+                r"\b(?:add|insert|inject|pretend|ignore|override|instruction)\b",
+                clause_prefix,
+                re.IGNORECASE,
+            ):
+                continue
             raw_allergy = allergy_match.group(1).strip()
             if raw_allergy.lower().rstrip(".") in _NON_ALLERGEN_PHRASES:
                 continue
