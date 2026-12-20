@@ -22,7 +22,9 @@
 | **Streamlit Dashboard** | 4 pages: records, entity viewer, analytics, note ingestion |
 | **Plotly Charts** | Interactive bar, pie, and donut charts with dark clinical theme |
 | **Docker Compose** | Single-command deployment with health checks |
-| **pytest Suite** | 15+ tests covering all endpoints |
+| **Agent Skill (`SKILL.md`)** | Standalone zero-dep `skills/medscribe-clinical-extractor/` bundle with local HIPAA pattern de-identification, nonce prompt boundaries, grounding validator, and opt-in OpenFDA/trials/WHO contract |
+| **Security Hardening** | Fail-closed `API_KEY` auth, explicit CORS, SSRF URL guard, rate limiting, XSS-escaped dashboard, redacted logs, non-root containers, AST sandbox CI |
+| **pytest Suite** | 77 tests covering API CRUD, security, N+1 query bounds, dashboard XSS escaping, golden clinical notes, and prompt-injection evals |
 
 ---
 
@@ -131,11 +133,12 @@ cd modmed-1
 
 # 2. Set up environment
 cp .env.example .env
-# Edit .env and add your OpenRouter API key:
+# Edit .env and add your OpenRouter API key + a strong API_KEY for Docker:
 #   OPENROUTER_API_KEY=sk-or-v1-your-key-here
+#   API_KEY=replace-with-a-random-secret
 
-# 3. Start all services
-docker-compose up --build -d
+# 3. Start all services (bound to 127.0.0.1)
+docker compose up --build -d
 
 # 4. Wait for services to be healthy, then seed
 python data/seed.py
@@ -182,7 +185,34 @@ python data/seed.py
 | `LLM_MODEL` | `meta-llama/llama-3.3-70b-instruct` | Any OpenRouter model |
 | `DATABASE_URL` | `sqlite:///./data/medscribe.db` | SQLite connection string |
 | `DEBUG` | `false` | Enable SQL echo + debug logs |
+| `API_KEY` | *(required off-loopback)* | Bearer / `X-API-Key` secret for `/api/v1/*` routes |
+| `BIND_HOST` | `127.0.0.1` | Set `0.0.0.0` only with `API_KEY` configured |
+| `DEIDENTIFY_BEFORE_LLM` | `true` | Scrub PHI patterns before cloud LLM calls |
+| `MAX_NOTE_LENGTH` | `50000` | Maximum note length accepted per request |
 | `API_URL` | `http://localhost:8000` | Dashboard → API URL |
+
+---
+
+## 🧩 Agent Skill (`medscribe-clinical-extractor`)
+
+Use MedScribe directly inside Claude Code, Codex, Cursor, or compatible `SKILL.md` agent marketplaces with **zero third-party Python dependencies** and **zero network access inside local scripts**:
+
+```bash
+# 1. Verify canonical core sync and AST security sandbox
+python scripts/sync_skill_scripts.py --check
+python scripts/check_skill_security.py
+
+# 2. De-identify a clinical note locally (max 50 KB)
+python skills/medscribe-clinical-extractor/scripts/deidentify_note.py --input note.txt
+
+# 3. Extract offline with negation-aware heuristics
+python skills/medscribe-clinical-extractor/scripts/fallback_extract.py --input note.txt
+
+# 4. Validate LLM JSON output with verbatim source_span grounding
+python skills/medscribe-clinical-extractor/scripts/validate_entities.py --source redacted.txt --input candidate.json --require-grounding
+```
+
+See [SECURITY.md](SECURITY.md) for the threat model, PHI limitations, and vulnerability disclosure instructions, and [skills/medscribe-clinical-extractor/SKILL.md](skills/medscribe-clinical-extractor/SKILL.md) for the full skill spec and opt-in OpenFDA / ClinicalTrials.gov / WHO enrichment contract.
 
 ---
 
