@@ -179,3 +179,5 @@ def test_extraction_and_summary_flow(client, patient, db_session):
     sdata = summary_resp.json()
     assert len(sdata["summary"]) > 20
     assert sdata["note_id"] == note_id
+    assert "Not medical advice" in sdata["disclaimer"]
+    assert "Not medical advice" in detail["disclaimer"]
