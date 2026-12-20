@@ -11,14 +11,15 @@ Endpoints:
 """
 from __future__ import annotations
 
-from typing import Optional
+from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, get_pagination
-from app.db.models import ClinicalNote, ExtractionJob, Patient
+from app.api.routes.notes import _get_latest_extraction_statuses
+from app.db.models import ClinicalNote, Patient
 from app.schemas.note import NoteResponse, PaginatedNotesResponse
 from app.schemas.patient import (
     PatientCreate,
@@ -31,12 +32,28 @@ router = APIRouter(prefix="/patients", tags=["Patients"])
 
 
 def _build_patient_response(patient: Patient, db: Session) -> PatientResponse:
-    note_count = db.query(func.count(ClinicalNote.id)).filter(
-        ClinicalNote.patient_id == patient.id
-    ).scalar() or 0
+    note_count = (
+        db.query(func.count(ClinicalNote.id))
+        .filter(ClinicalNote.patient_id == patient.id)
+        .scalar()
+        or 0
+    )
     data = PatientResponse.model_validate(patient)
     data.note_count = note_count
     return data
+
+
+def _get_note_counts(patient_ids: List[int], db: Session) -> Dict[int, int]:
+    """Batch-fetch note counts for multiple patients (avoids N+1)."""
+    if not patient_ids:
+        return {}
+    rows = (
+        db.query(ClinicalNote.patient_id, func.count(ClinicalNote.id))
+        .filter(ClinicalNote.patient_id.in_(patient_ids))
+        .group_by(ClinicalNote.patient_id)
+        .all()
+    )
+    return {patient_id: count for patient_id, count in rows}
 
 
 # ── POST /patients/ ───────────────────────────────────────────────────────────
@@ -50,7 +67,6 @@ def create_patient(
     patient_in: PatientCreate,
     db: Session = Depends(get_db),
 ) -> PatientResponse:
-    # Check MRN uniqueness
     if patient_in.mrn:
         existing = db.query(Patient).filter(Patient.mrn == patient_in.mrn).first()
         if existing:
@@ -73,7 +89,7 @@ def create_patient(
     summary="List patients with pagination and search",
 )
 def list_patients(
-    search: Optional[str] = Query(None, description="Full-text search on patient name or MRN"),
+    search: Optional[str] = Query(None, max_length=200, description="Full-text search on patient name or MRN"),
     pagination: dict = Depends(get_pagination),
     db: Session = Depends(get_db),
 ) -> PatientListResponse:
@@ -81,9 +97,7 @@ def list_patients(
 
     if search:
         term = f"%{search}%"
-        query = query.filter(
-            (Patient.name.ilike(term)) | (Patient.mrn.ilike(term))
-        )
+        query = query.filter((Patient.name.ilike(term)) | (Patient.mrn.ilike(term)))
 
     total = query.count()
     patients = (
@@ -93,7 +107,13 @@ def list_patients(
         .all()
     )
 
-    items = [_build_patient_response(p, db) for p in patients]
+    counts = _get_note_counts([p.id for p in patients], db)
+    items = []
+    for p in patients:
+        data = PatientResponse.model_validate(p)
+        data.note_count = counts.get(p.id, 0)
+        items.append(data)
+
     return PatientListResponse(
         total=total,
         page=pagination["page"],
@@ -177,17 +197,11 @@ def get_patient_notes(
         .all()
     )
 
+    statuses = _get_latest_extraction_statuses([n.id for n in notes], db)
     items = []
     for note in notes:
         note_resp = NoteResponse.model_validate(note)
-        # Attach latest extraction status
-        latest_job = (
-            db.query(ExtractionJob)
-            .filter(ExtractionJob.note_id == note.id)
-            .order_by(ExtractionJob.created_at.desc())
-            .first()
-        )
-        note_resp.extraction_status = latest_job.status if latest_job else None
+        note_resp.extraction_status = statuses.get(note.id)
         items.append(note_resp)
 
     return PaginatedNotesResponse(
