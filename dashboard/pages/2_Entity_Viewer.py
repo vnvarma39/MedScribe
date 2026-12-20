@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import streamlit as st
 from components.utils import (
-    api_get, api_post, inject_custom_css,
+    api_get, api_post, esc, inject_custom_css,
     severity_badge, priority_badge, status_badge,
 )
 
@@ -91,7 +91,7 @@ with st.expander("📄 Raw Clinical Note Text", expanded=False):
     st.markdown(f"""
     <div style="background:#1e293b;border:1px solid #334155;border-radius:8px;padding:16px;
                 color:#cbd5e1;font-family:monospace;font-size:0.88rem;white-space:pre-wrap;line-height:1.6;">
-    {note['raw_text']}
+    {esc(note['raw_text'])}
     </div>""", unsafe_allow_html=True)
 
 st.divider()
@@ -112,12 +112,13 @@ with tab1:
         st.info("No diagnoses extracted from this note.")
     else:
         for d in diagnoses:
+            code_html = f"<span style='color:#64748b;font-size:0.8rem;margin-left:10px;'>ICD: {esc(d['code'])}</span>" if d.get('code') else ""
             st.markdown(f"""
             <div class="entity-card">
                 <div style="display:flex;justify-content:space-between;align-items:center;">
                     <div>
-                        <span style="font-weight:600;color:#f1f5f9;font-size:1rem;">🏥 {d['description']}</span>
-                        {"<span style='color:#64748b;font-size:0.8rem;margin-left:10px;'>ICD: " + d['code'] + "</span>" if d.get('code') else ""}
+                        <span style="font-weight:600;color:#f1f5f9;font-size:1rem;">🏥 {esc(d['description'])}</span>
+                        {code_html}
                     </div>
                     {severity_badge(d.get('severity'))}
                 </div>
@@ -135,11 +136,11 @@ with tab2:
             with cols[0]:
                 st.markdown(f"""
                 <div class="entity-card">
-                    <div style="font-weight:600;color:#f1f5f9;font-size:1rem;">💊 {m['name']}</div>
+                    <div style="font-weight:600;color:#f1f5f9;font-size:1rem;">💊 {esc(m['name'])}</div>
                     <div style="color:#94a3b8;font-size:0.85rem;margin-top:6px;">
-                        {"📏 " + m['dosage'] + "&nbsp;&nbsp;" if m.get('dosage') else ""}
-                        {"🕐 " + m['frequency'] + "&nbsp;&nbsp;" if m.get('frequency') else ""}
-                        {"🔬 " + m['route'] if m.get('route') else ""}
+                        {"📏 " + esc(m['dosage']) + "&nbsp;&nbsp;" if m.get('dosage') else ""}
+                        {"🕐 " + esc(m['frequency']) + "&nbsp;&nbsp;" if m.get('frequency') else ""}
+                        {"🔬 " + esc(m['route']) if m.get('route') else ""}
                     </div>
                 </div>
                 """, unsafe_allow_html=True)
@@ -151,12 +152,13 @@ with tab3:
         st.info("No allergies extracted from this note.")
     else:
         for a in allergies:
+            reaction_html = f"<span style='color:#94a3b8;font-size:0.85rem;margin-left:12px;'>→ {esc(a['reaction'])}</span>" if a.get('reaction') else ""
             st.markdown(f"""
             <div class="entity-card">
                 <div style="display:flex;justify-content:space-between;align-items:center;">
                     <div>
-                        <span style="font-weight:600;color:#f1f5f9;font-size:1rem;">⚠️ {a['allergen']}</span>
-                        {"<span style='color:#94a3b8;font-size:0.85rem;margin-left:12px;'>→ " + a['reaction'] + "</span>" if a.get('reaction') else ""}
+                        <span style="font-weight:600;color:#f1f5f9;font-size:1rem;">⚠️ {esc(a['allergen'])}</span>
+                        {reaction_html}
                     </div>
                     {severity_badge(a.get('severity'))}
                 </div>
@@ -170,12 +172,13 @@ with tab4:
         st.info("No follow-up tasks extracted from this note.")
     else:
         for f in follow_ups:
+            due_html = f"<span style='color:#94a3b8;font-size:0.85rem;margin-left:12px;'>📆 {esc(f['due_date'])}</span>" if f.get('due_date') else ""
             st.markdown(f"""
             <div class="entity-card">
                 <div style="display:flex;justify-content:space-between;align-items:center;">
                     <div>
-                        <span style="font-weight:600;color:#f1f5f9;font-size:1rem;">📅 {f['task']}</span>
-                        {"<span style='color:#94a3b8;font-size:0.85rem;margin-left:12px;'>📆 " + f['due_date'] + "</span>" if f.get('due_date') else ""}
+                        <span style="font-weight:600;color:#f1f5f9;font-size:1rem;">📅 {esc(f['task'])}</span>
+                        {due_html}
                     </div>
                     {priority_badge(f.get('priority'))}
                 </div>
@@ -197,11 +200,13 @@ with tab5:
                         border:1px solid #3b82f6;border-radius:12px;padding:24px;
                         margin-top:16px;">
                 <div style="color:#93c5fd;font-size:0.75rem;font-weight:600;margin-bottom:12px;">
-                    🤖 {summary_data.get('model_used', 'LLM')} &nbsp;|&nbsp; {summary_data.get('generated_at', '')}
+                    🤖 {esc(summary_data.get('model_used', 'LLM'))} &nbsp;|&nbsp; {esc(summary_data.get('generated_at', ''))}
                 </div>
-                <div style="color:#e2e8f0;font-size:1rem;line-height:1.8;">{summary_data['summary']}</div>
+                <div style="color:#e2e8f0;font-size:1rem;line-height:1.8;">{esc(summary_data['summary'])}</div>
             </div>
             """, unsafe_allow_html=True)
+            if summary_data.get("disclaimer"):
+                st.caption(summary_data["disclaimer"])
     else:
         st.markdown("""
         <div style="background:#1e293b;border:1px dashed #475569;border-radius:12px;padding:32px;text-align:center;">
@@ -219,12 +224,13 @@ with st.expander("⚙️ Extraction Job History", expanded=False):
         for job in sorted(jobs, key=lambda j: j["created_at"], reverse=True):
             status_html = status_badge(job["status"])
             duration = f"{job['duration_ms']} ms" if job.get("duration_ms") else "—"
+            err_html = f"<div style='color:#ef4444;font-size:0.8rem;padding:4px 12px;'>{esc(job['error_message'])}</div>" if job.get('error_message') else ""
             st.markdown(f"""
             <div style="background:#0f172a;border:1px solid #1e293b;border-radius:8px;padding:12px;margin-bottom:8px;
                         display:flex;justify-content:space-between;align-items:center;">
-                <span style="color:#94a3b8;font-size:0.85rem;">Job #{job['id']} &nbsp;|&nbsp; {job.get('model_used','—')}</span>
-                <span style="color:#94a3b8;font-size:0.85rem;">{duration}</span>
+                <span style="color:#94a3b8;font-size:0.85rem;">Job #{esc(job['id'])} &nbsp;|&nbsp; {esc(job.get('model_used','—'))}</span>
+                <span style="color:#94a3b8;font-size:0.85rem;">{esc(duration)}</span>
                 {status_html}
             </div>
-            {"<div style='color:#ef4444;font-size:0.8rem;padding:4px 12px;'>" + job['error_message'] + "</div>" if job.get('error_message') else ""}
+            {err_html}
             """, unsafe_allow_html=True)
