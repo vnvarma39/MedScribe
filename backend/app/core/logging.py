@@ -1,19 +1,29 @@
 """
-MedScribe Backend — Structured Logging via Loguru
+MedScribe Backend — Structured Logging via Loguru (with PHI/secret redaction)
 """
 from __future__ import annotations
 
 import sys
+
 from loguru import logger
+
+from app.core.medscribe_core.redact import redact_sensitive_log_text
+
+
+def _redacting_patcher(record: dict) -> None:
+    """Scrub API keys and common PHI identifiers before writing log sinks."""
+    msg = record.get("message")
+    if isinstance(msg, str) and msg:
+        record["message"] = redact_sensitive_log_text(msg)
 
 
 def setup_logging(debug: bool = False) -> None:
-    """Configure loguru with human-readable console + rotating file output."""
-    logger.remove()  # Clear default handler
+    """Configure loguru with redacted console + rotating file output."""
+    logger.remove()
+    logger.configure(patcher=_redacting_patcher)
 
     log_level = "DEBUG" if debug else "INFO"
 
-    # ── Console handler (colorized) ──────────────────────────────────────────
     logger.add(
         sys.stdout,
         level=log_level,
@@ -26,7 +36,6 @@ def setup_logging(debug: bool = False) -> None:
         ),
     )
 
-    # ── File handler (rotating, JSON-friendly) ───────────────────────────────
     logger.add(
         "logs/medscribe.log",
         level="DEBUG",
