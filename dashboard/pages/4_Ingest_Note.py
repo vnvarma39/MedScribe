@@ -18,7 +18,8 @@ st.set_page_config(
 inject_custom_css()
 
 st.markdown("# ⚡ Ingest Clinical Note")
-st.markdown("<p style='color:#94a3b8;'>Submit a new clinical note. The AI pipeline will automatically extract diagnoses, medications, allergies, and follow-ups.</p>", unsafe_allow_html=True)
+st.markdown("<p style='color:#94a3b8;'>Submit a synthetic or de-identified clinical note. The AI pipeline will extract diagnoses, medications, allergies, and follow-ups.</p>", unsafe_allow_html=True)
+st.warning("Do not paste real patient identifiers (PHI). This demo service is not HIPAA-certified or covered by a BAA.")
 st.divider()
 
 col_form, col_tip = st.columns([3, 1])
@@ -109,6 +110,7 @@ with col_form:
         note_text = st.text_area(
             "Clinical Note Text *",
             height=250,
+            max_chars=50000,
             placeholder=(
                 "Example:\n"
                 "Patient is a 65-year-old female with Type 2 Diabetes Mellitus presenting with "
