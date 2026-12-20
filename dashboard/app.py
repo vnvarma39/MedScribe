@@ -77,16 +77,8 @@ if stats:
         </div>""", unsafe_allow_html=True)
 
     if stats["total_patients"] == 0:
-        st.info("💡 The database is currently empty. You can run the seed script to load 6 realistic patients and 20 clinical notes, or ingest notes via the **Ingest Note** page.")
-        if st.button("🌱 Populate 20 Sample Clinical Notes Now", type="primary"):
-            import subprocess
-            with st.spinner("Seeding database with clinical notes..."):
-                try:
-                    subprocess.run([sys.executable, "../data/seed.py"], check=False)
-                    st.success("Seed script executed! Refreshing...")
-                    st.rerun()
-                except Exception as e:
-                    st.error(f"Error running seed script: {e}")
+        st.info("The database is currently empty. Seed 6 synthetic patients and 20 clinical notes from your terminal:")
+        st.code("python data/seed.py", language="bash")
 
 else:
     st.warning("⚠️ Could not connect to the MedScribe API. Make sure the backend is running.")
