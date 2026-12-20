@@ -29,9 +29,13 @@ TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=app_e
 @pytest.fixture(scope="function", autouse=True)
 def setup_test_db():
     """Create all tables before each test; drop and recreate after."""
+    from app.main import rate_limiter
+
+    rate_limiter._hits.clear()
     Base.metadata.create_all(bind=app_engine)
     yield
     Base.metadata.drop_all(bind=app_engine)
+    rate_limiter._hits.clear()
 
 
 @pytest.fixture(scope="function")
