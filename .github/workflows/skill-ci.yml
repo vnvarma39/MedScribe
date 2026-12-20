@@ -1,0 +1,58 @@
+name: Agent Skill Security & Eval CI
+
+on:
+  push:
+    branches: [ main, "feat/**", "ci/**", "fix/**" ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Run Gitleaks Secret Scanner
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  skill-verify:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+        python-version: [ "3.12", "3.13" ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Verify medscribe_core sync (zero drift)
+        run: python scripts/sync_skill_scripts.py --check
+      - name: Run Skill AST Sandbox & Spec Validator
+        run: python scripts/check_skill_security.py
+      - name: Install backend test deps
+        run: pip install -r backend/requirements.txt
+      - name: Run Skill Package & Eval Tests
+        run: pytest backend/tests/test_medscribe_core.py backend/tests/test_skill_package.py -v
+
+  package-skill:
+    needs: [ secret-scan, skill-verify ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Reproducible Skill Archive & SHA256SUMS
+        run: |
+          mkdir -p dist
+          (cd skills && zip -r -X ../dist/medscribe-clinical-extractor.zip medscribe-clinical-extractor -x "*/__pycache__/*")
+          (cd dist && sha256sum medscribe-clinical-extractor.zip > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: medscribe-clinical-extractor-skill
+          path: dist/
